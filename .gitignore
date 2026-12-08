@@ -1,0 +1,16 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+logs/
+.streamlit/secrets.toml
+# LaTeX build files (the final PDF is copied to docs/report/)
+docs/report/latex/*.aux
+docs/report/latex/*.log
+docs/report/latex/*.toc
+docs/report/latex/*.out
+docs/report/latex/*.lof
+docs/report/latex/*.lot
+docs/report/latex/report.pdf

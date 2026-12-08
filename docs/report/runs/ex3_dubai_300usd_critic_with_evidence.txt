@@ -1,0 +1,13 @@
+
+===== ROUND 1 =====
+  tool  estimate_budget({'days': 4, 'destination': 'Dubai', 'style': 'budget', 'travelers': 1})
+  tool  get_weather({'days': 4, 'destination': 'Dubai', 'start_date': '2026-12-15'})
+  tool  calculate({'expression': '176+60+38.4+20'})
+  tool  calculate({'expression': '120+60+20+40'})
+  tool  calculate({'expression': '120+60+20+50'})
+  tool  calculate({'expression': '80+60+20+40'})
+  budget: OK: 280 USD is within the 300 USD limit
+  critic: approved []
+
+STATUS: approved
+TOTAL: 280 USD

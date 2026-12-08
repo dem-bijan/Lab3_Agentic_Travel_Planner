@@ -1,0 +1,20 @@
+digraph G {
+  rankdir=LR; fontname="Helvetica"; nodesep=0.3;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=10, fillcolor="#F4F6FA", color="#5B6B85"];
+  edge [fontname="Helvetica", fontsize=9, color="#5B6B85"];
+  in [label="get_weather(destination,\nstart_date, days)", shape=oval, fillcolor="#FFFFFF"];
+  val [label="Validate: ISO date,\n1-30 days,\nnot in the past", shape=diamond, fillcolor="#FFF3D6"];
+  err [label="{\"error\": ...}\n(the LLM fixes its call)", fillcolor="#FFE3E3"];
+  geo [label="Open-Meteo geocoding"];
+  win [label="Within next\n16 days?", shape=diamond, fillcolor="#FFF3D6"];
+  fc [label="Forecast API\nsource = forecast", fillcolor="#E6F6EA"];
+  ar [label="Archive API, same dates\na year earlier\nsource = historical", fillcolor="#E6F6EA"];
+  cl [label="Monthly climate table\nsource = climate", fillcolor="#FFF3D6"];
+  no [label="source = none", fillcolor="#FFE3E3"];
+  adv [label="Rule-based advice\n(rain, heat, cold)", shape=oval, fillcolor="#FFFFFF"];
+  in -> val; val -> err [label=" invalid"]; val -> geo [label=" ok"];
+  geo -> win; win -> fc [label=" yes"]; win -> ar [label=" no"];
+  geo -> cl [label=" API error,\nknown city", style=dashed];
+  geo -> no [label=" API error,\nunknown city", style=dashed];
+  fc -> adv; ar -> adv; cl -> adv; no -> adv;
+}

@@ -1,0 +1,24 @@
+digraph G {
+  rankdir=TB; fontname="Helvetica"; nodesep=0.4;
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fillcolor="#F4F6FA", color="#5B6B85"];
+  edge [fontname="Helvetica", fontsize=9, color="#5B6B85"];
+  start [label="User request\n+ max budget + currency", shape=oval, fillcolor="#FFFFFF"];
+  compose [label="Compose message\nrequest + hard constraint\n(+ feedback + previous plan)"];
+  agent [label="Coordinator agent (ReAct)\nchooses and calls MCP tools", fillcolor="#E3EEFF"];
+  facts [label="Extract PlanFacts\n(total_cost, currency, days)"];
+  budget [label="Budget check\n(plain Python:\ntotal <= max_budget ?)", shape=diamond, fillcolor="#FFF3D6"];
+  critic [label="Critic agent\nCriticVerdict(approved, issues,\nsuggestions)", fillcolor="#FFE3E3"];
+  ok [label="Both pass?", shape=diamond, fillcolor="#FFF3D6"];
+  done [label="status = approved\nreturn plan", shape=oval, fillcolor="#E6F6EA"];
+  limit [label="round < max_rounds ?", shape=diamond, fillcolor="#FFF3D6"];
+  fb [label="Feedback = budget gap\n+ critic issues + suggestions"];
+  best [label="status = best_effort\nreturn best attempt\n(within budget first, then cheapest)", shape=oval, fillcolor="#FFE3E3"];
+  start -> compose -> agent -> facts -> budget;
+  budget -> critic [label=" result kept"];
+  critic -> ok;
+  ok -> done [label=" yes"];
+  ok -> limit [label=" no"];
+  limit -> fb [label=" yes"];
+  fb -> compose [label=" next round"];
+  limit -> best [label=" no"];
+}

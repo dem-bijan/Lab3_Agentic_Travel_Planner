@@ -1,0 +1,36 @@
+WARNING    Unreachable tool servers: weather-mcp
+TOOL CALL  search_destination({'destination': 'Lisbon', 'interests': 'outdoor, walking, parks, viewpoints'})
+RESULT     search_destination: {"destination": "Lisbon", "source": "wikivoyage+fallback", "attractions": ["Belém Tower", "Jerónimos Monastery", "Alfama district", "São Jorge Castle"...
+TOOL CALL  estimate_budget({'days': 2, 'destination': 'Lisbon', 'style': 'mid', 'travelers': 1})
+RESULT     estimate_budget: {"destination": "Lisbon", "days": 2, "travelers": 1, "style": "mid", "currency": "USD", "per_person_per_day": {"accommodation": 70.0, "food": 35.0, "l...
+
+## 2‑Day Lisbon Adventure (Outdoor‑focused)
+
+| Day | Morning | Afternoon | Evening |
+|-----|----------|-----------|---------|
+| **Day 1 – Historic Heart & Views** | • Walk the **Alfama** neighbourhood (narrow lanes, street art). <br>• Stop at **São Jorge Castle** for panoramic city views. | • Ride the iconic **Tram 28** (covers many historic sites). <br>• Lunch at a local tasca (try a *bifana*). <br>• Visit **Miradouro da Senhora do Monte** – one of the best viewpoints for photos. | • Dinner in the **Bairro Alto** area (many outdoor terraces). <br>• Optional **Fado** performance in Alfama (indoor, but a classic night‑out). |
+| **Day 2 – Belém & Coast** | • Early visit to **Jerónimos Monastery** (outdoor courtyards). <br>• Walk to **Belém Tower** along the Tagus riverfront. | • Light lunch with **pastéis de nata** at *Pastéis de Belém*. <br>• **Surf lesson** at **Costa da Caparica** (≈30 min drive south). <br>• Relax on the beach after the lesson. | • **Sunset cruise** on the Tagus (depart from Cais do Sodré). <br>• Late dinner at a riverside restaurant (e.g., *Time Out Market* – many outdoor stalls). |
+
+### Quick Weather Note
+The real‑time forecast service is currently unavailable, so I can’t provide exact temperatures or rain chances for the dates you’ll be traveling. Lisbon in early December is typically mild (average highs ≈ 15 °C / 59 °F, lows ≈ 9 °C / 48 °F) with a chance of light rain.  
+
+**What to do:**  
+- Check a reliable weather app (e.g., Weather.com, AccuWeather) a day before you depart.  
+- Pack a light waterproof jacket and comfortable walking shoes.  
+- If rain is forecast, you can swap the surf lesson for a visit to the **Oceanário de Lisboa** (indoor) or explore more museums.
+
+---
+
+## Budget Estimate (Mid‑range style, 1 traveler)
+
+| Category | Cost (USD) |
+|----------|------------|
+| Accommodation (2 nights, 3‑star hotel) | **$140** |
+| Food (breakfast, lunch, dinner) | **$70** |
+| Local transport (trams, metro, short taxi/ride‑share) | **$16** |
+| Paid activities (castle entry, surf lesson, sunset cruise) | **$40** |
+| **Subtotal** | **$266** |
+
+*These figures come from the budget‑estimation tool (source: “table”) and are **estimates** only. Actual prices may vary depending on the exact hotel, restaurant choices, and seasonal rates.*
+
+**Total: $266 USD**

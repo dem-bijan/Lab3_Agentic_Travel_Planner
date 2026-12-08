@@ -1,0 +1,21 @@
+$ python -m agent.planner 600 USD "Plan 5 days in Paris"      (model: openai/gpt-oss-120b, 2026-12-08)
+
+===== ROUND 1 =====
+  tool  estimate_budget({'days': 5, 'destination': 'Paris', 'style': 'budget', 'travelers': 1})
+  tool  get_weather({'days': 5, 'destination': 'Paris', 'start_date': '2026-12-15'})
+  tool  search_destination({'destination': 'Paris', 'interests': 'museums, food, markets'})
+  budget: OK: 520.5 USD is within the 600 USD limit
+  critic: rejected ['The Paid Activities subtotal ($87.5) does not match the sum of the listed ticket prices (Louvre $17, Sainte-Chapelle $10, Musée de Cluny $9 (optional), Musée d'Orsay $16, Musée Picasso $14 (optional), Catacombs $15, Arc de Triomphe $13) which totals $94 if all optional activities are taken, or $71 if none are taken.', 'The transport tip recommends buying a Navigo Découverte weekly pass for ≈ USD 30, but this cost is not reflected in the Transport budget ($48). This creates an inconsistency between the tip and the budget breakdown.']
+
+===== ROUND 2 =====
+  tool  get_weather({'days': 5, 'destination': 'Paris', 'start_date': '2026-12-15'})
+  tool  calculate({'expression': '220+165+35+71'})
+  tool  calculate({'expression': '220+165+78+71'})
+  tool  estimate_budget({'days': 5, 'destination': 'Paris', 'style': 'mid', 'travelers': 1})
+  tool  calculate({'expression': '220+165+65+71'})
+  budget: OK: 534 USD is within the 600 USD limit
+  critic: approved []
+
+STATUS: approved
+TOTAL: 534 USD
+(wall time 3 min 45 s, mostly waiting on the free tier's 8,000 tokens/minute limit)

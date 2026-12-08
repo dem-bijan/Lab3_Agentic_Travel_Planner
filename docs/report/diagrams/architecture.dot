@@ -1,0 +1,42 @@
+digraph G {
+  rankdir=TB; nodesep=0.35; ranksep=0.5; fontname="Helvetica";
+  node [shape=box, style="rounded,filled", fontname="Helvetica", fontsize=11, fillcolor="#F4F6FA", color="#5B6B85"];
+  edge [fontname="Helvetica", fontsize=9, color="#5B6B85"];
+
+  user [label="User (browser)", shape=oval, fillcolor="#FFFFFF"];
+  gui  [label="Streamlit GUI\napp.py", fillcolor="#E3EEFF"];
+  subgraph cluster_agent { label="agent/ (LangChain process)"; style="rounded,dashed"; color="#9AA7BD"; fontsize=10;
+    planner [label="Re-planning loop\nplanner.py (Ex. 3)", fillcolor="#FFF3D6"];
+    coord   [label="Coordinator agent\ntravel_agent.py\ncreate_agent (ReAct)", fillcolor="#E3EEFF"];
+    critic  [label="Critic agent\ncritic.py (Ex. 2)", fillcolor="#FFE3E3"];
+    extract [label="Facts extractor\nPlanFacts", fillcolor="#F4F6FA"];
+    client  [label="MultiServerMCPClient\nmcp_client.py", fillcolor="#E6F6EA"];
+  }
+  llm [label="LLM (Groq, OpenAI-compatible)\nopenai/gpt-oss-120b", shape=box3d, fillcolor="#EFE6FF"];
+
+  subgraph cluster_mcp { label="MCP tool servers (FastMCP, streamable HTTP, one process each)"; style="rounded"; color="#3E8E5A"; fontsize=10;
+    ts [label="travel-search-mcp\n:8001\nsearch_destination", fillcolor="#E6F6EA"];
+    fi [label="finance-mcp\n:8002\nestimate_budget", fillcolor="#E6F6EA"];
+    we [label="weather-mcp\n:8003\nget_weather", fillcolor="#E6F6EA"];
+    cu [label="currency-mcp\n:8004\nconvert_currency", fillcolor="#E6F6EA"];
+    ca [label="calculator-mcp\n:8005\ncalculate", fillcolor="#E6F6EA"];
+  }
+  wv [label="Wikivoyage API", shape=cylinder, fillcolor="#FFFFFF"];
+  om [label="Open-Meteo\n(geocoding, forecast, archive)", shape=cylinder, fillcolor="#FFFFFF"];
+  fx [label="Frankfurter\n(ECB rates)", shape=cylinder, fillcolor="#FFFFFF"];
+  fb [label="fallback_data.py\n(offline table)", shape=cylinder, fillcolor="#FFFFFF"];
+
+  user -> gui [label=" request, budget"];
+  gui -> planner [label=" plan_with_budget()"];
+  planner -> coord [label=" request + feedback"];
+  planner -> critic [label=" plan"];
+  coord -> extract [label=" final Markdown"];
+  coord -> llm [label=" reasoning", dir=both];
+  critic -> llm [dir=both, style=dashed];
+  extract -> llm [dir=both, style=dashed];
+  coord -> client [label=" tool calls"];
+  client -> ts; client -> fi; client -> we; client -> cu; client -> ca;
+  ts -> wv; we -> om; cu -> fx;
+  ts -> fb [style=dotted]; fi -> fb [style=dotted]; we -> fb [style=dotted]; cu -> fb [style=dotted];
+  planner -> gui [label=" events (live)", style=dashed, constraint=false];
+}

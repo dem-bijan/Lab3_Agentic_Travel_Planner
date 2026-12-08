@@ -1,0 +1,480 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\definecolor{ink}{HTML}{2E3A4F}
+\definecolor{soft}{HTML}{F4F6FA}
+\definecolor{accent}{HTML}{3E6FB0}
+\definecolor{good}{HTML}{3E8E5A}
+\definecolor{bad}{HTML}{B5473A}
+
+\titleformat{\section}{\Large\bfseries\color{ink}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{ink}}{\thesubsection}{0.5em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+\captionsetup{font=small,labelfont=bf}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Agentic AI Lab 3}
+\rhead{\small LangChain + MCP Travel Planner}
+\cfoot{\small\thepage}
+
+\lstdefinestyle{code}{
+  basicstyle=\ttfamily\footnotesize, backgroundcolor=\color{soft}, frame=single, rulecolor=\color{black!15},
+  keywordstyle=\color{accent}\bfseries, commentstyle=\color{black!55}\itshape, stringstyle=\color{good!80!black},
+  breaklines=true, columns=fullflexible, showstringspaces=false, xleftmargin=4pt, xrightmargin=4pt,
+  aboveskip=6pt, belowskip=6pt}
+\lstset{style=code}
+
+\newcommand{\file}[1]{\texttt{#1}}
+
+\begin{document}
+
+% ---------------------------------------------------------------- title
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\Huge\bfseries\color{ink} Building an Agentic\\[4pt] Travel Planning Assistant\par}
+  \vspace{0.6cm}
+  {\Large LangChain coordinator agent with external tools via the Model Context Protocol\par}
+  \vspace{1.4cm}
+  {\large Agentic AI, Lab 3: report\par}
+  \vspace{0.4cm}
+  {\large Mohamed Najib Nait Khouya\par}
+  \vspace{0.2cm}
+  {\large December 2026\par}
+  \vfill
+  \includegraphics[width=0.78\textwidth]{../screenshots/03_round_review.jpg}
+  \vspace{1cm}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ---------------------------------------------------------------- 1
+\section{Objective and summary}
+
+The lab asks for an \emph{agentic} travel planner: a user writes a request such as
+\emph{``Plan a 5-day trip to Barcelona with an estimated budget and suggested activities''},
+and an agent built with LangChain must interpret it, \textbf{decide by itself} which tools it needs,
+call them, and combine the results into a plan. The tools are not functions inside the agent: each one
+runs as an independent \textbf{MCP server}. A Streamlit GUI, three exercises and three discussion
+questions complete the lab.
+
+\paragraph{What was delivered.}
+\begin{itemize}
+  \item Five MCP servers (Table~\ref{tab:tools}), each a separate process speaking MCP over HTTP, backed by
+        free real APIs (Wikivoyage, Open-Meteo, Frankfurter/ECB) with an offline fallback.
+  \item A LangChain \emph{coordinator} agent (ReAct loop) that discovers those tools at runtime and chooses
+        among them without any hard-coded call order.
+  \item A Streamlit GUI that shows every tool call live (Exercise 1), a \emph{critic} agent that validates
+        each itinerary (Exercise 2), and a budget constraint with automatic re-planning (Exercise 3).
+  \item 57 automated checks (52 offline + 5 against the live APIs) and an MCP smoke test, all passing.
+\end{itemize}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l l X@{}}
+\toprule
+Lab tool & MCP server (port) & Tool function & Data source \\
+\midrule
+Destination Search & travel-search-mcp (8001) & \file{search\_destination} & Wikivoyage listings, curated list as fallback \\
+Budget Calculator  & finance-mcp (8002)       & \file{estimate\_budget}    & Cost table per city and travel style (USD) \\
+Weather Tool       & weather-mcp (8003)       & \file{get\_weather}        & Open-Meteo forecast or archive, climate table as fallback \\
+Currency Converter & currency-mcp (8004)      & \file{convert\_currency}   & Frankfurter (European Central Bank), static rates as fallback \\
+Calculator Tool    & calculator-mcp (8005)    & \file{calculate}           & Local, safe \file{ast}-based evaluation \\
+\bottomrule
+\end{tabularx}
+\caption{The five mandatory tools of the lab (Table 1 of the handout) and how each is implemented.}
+\label{tab:tools}
+\end{table}
+
+% ---------------------------------------------------------------- 2
+\section{Key concepts}
+
+\paragraph{Agentic AI.} A plain LLM call maps text to text. An \emph{agent} places the LLM inside a loop
+with tools: at each step the model reads the conversation, then either calls a tool or answers.
+The program around it only executes what the model asks for. Autonomy is exactly this choice:
+\emph{which} tool, \emph{with which arguments}, and \emph{when to stop}.
+
+\paragraph{ReAct.} The loop implemented by LangChain's \file{create\_agent} alternates a \emph{model}
+step (reason, then decide an action) and a \emph{tools} step (execute it and return an
+\emph{observation}), until the model replies without requesting a tool (Figure~\ref{fig:seq}).
+
+\paragraph{Model Context Protocol (MCP).} MCP standardises the link between an AI application (client)
+and tool providers (servers). A server \emph{advertises} its tools: a name, a description and a JSON
+Schema of the inputs. A client \emph{discovers} them at runtime and calls them uniformly. In this
+project the description is the Python docstring and the schema is generated from the type hints;
+this is everything the LLM knows about a tool (Listing~\ref{lst:schema}).
+
+\begin{lstlisting}[language=Python,caption={What the LLM sees for \file{estimate\_budget}: discovered over MCP, generated from the signature and docstring.},label={lst:schema}]
+name: estimate_budget
+description: Estimate the total cost of a trip in USD, itemised by category.
+             Use this whenever the user wants a budget or cost estimate. ...
+args: {"destination": {"type": "string"},
+       "days":        {"type": "integer"},
+       "travelers":   {"type": "integer", "default": 1},
+       "style":       {"type": "string",  "default": "mid"}}
+\end{lstlisting}
+
+% ---------------------------------------------------------------- 3
+\section{System architecture}
+
+Figure~\ref{fig:arch} refines Figure~1 of the handout with the components that were actually built.
+The GUI calls the re-planning loop; the loop runs the coordinator agent, extracts the plan's key
+numbers, checks the budget and asks the critic; the coordinator talks to the LLM and, through one
+\file{MultiServerMCPClient}, to the five MCP servers.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../diagrams/architecture.pdf}
+  \caption{Architecture as built. Solid arrows: calls; dashed: LLM calls by the critic and extractor, and live events back to the GUI; dotted: offline fallback.}
+  \label{fig:arch}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Component & Version / choice \\
+\midrule
+Python & 3.12 (virtual environment, \file{requirements.txt}) \\
+LangChain & \file{langchain} 1.5.2 (\file{create\_agent}, middleware), \file{langchain-openai} 1.8.8 \\
+MCP & \file{mcp} 1.30 (FastMCP server, streamable HTTP), \file{langchain-mcp-adapters} 0.3.2 \\
+LLM & Groq, OpenAI-compatible endpoint, model \file{openai/gpt-oss-120b} (free tier) \\
+GUI & Streamlit 1.68 \\
+External APIs & Wikivoyage, Open-Meteo, Frankfurter: all free and keyless \\
+\bottomrule
+\end{tabularx}
+\caption{Technology stack (lab section 6), with the versions used.}
+\end{table}
+
+\begin{lstlisting}[caption={Project layout.}]
+config.py               server names, modules and ports (single source of truth)
+run_servers.py          starts every MCP server as its own process
+mcp_servers/            calculator, finance, currency, weather, travel_search servers
+                        common.py (HTTP helper), fallback_data.py (offline data)
+agent/                  llm.py, mcp_client.py, travel_agent.py, critic.py, planner.py
+app.py                  Streamlit GUI
+tests/, scripts/        acceptance checks, MCP smoke test
+docs/report/            this report: LaTeX source, diagrams, screenshots, run logs
+\end{lstlisting}
+
+% ---------------------------------------------------------------- 4
+\section{The MCP tool servers}
+
+Every server follows the same pattern (Listing~\ref{lst:server}): a \file{FastMCP} instance, one function
+registered with \file{@mcp.tool()}, and \file{mcp.run(transport="streamable-http")}, which serves the tool at
+\url{http://127.0.0.1:<port>/mcp}.
+
+\begin{lstlisting}[language=Python,caption={Skeleton shared by the five servers (calculator shown).},label={lst:server}]
+from mcp.server.fastmcp import FastMCP
+from config import MCP_HOST, mcp_port
+
+mcp = FastMCP("calculator-mcp", host=MCP_HOST, port=mcp_port("calculator-mcp"))
+
+@mcp.tool()
+def calculate(expression: str) -> dict:
+    """Evaluate an arithmetic expression exactly. Use this for ANY arithmetic ..."""
+    ...
+
+if __name__ == "__main__":
+    mcp.run(transport="streamable-http")
+\end{lstlisting}
+
+\paragraph{Design rules applied to all tools.}
+\begin{enumerate}
+  \item \textbf{Errors are data.} A tool never raises: it returns \file{\{"error": "..."\}}. An exception
+        would propagate through LangChain's tool node and abort the whole agent run, while an error
+        message lets the model correct itself (an example is shown in Section~\ref{sec:agent}).
+  \item \textbf{Provenance.} Each result carries a \file{source} field (\file{forecast}, \file{historical},
+        \file{ecb}, \file{fallback}, \file{default}, \file{none}...) so the agent can tell the user which
+        figures are approximate.
+  \item \textbf{Graceful degradation.} Network calls go through one helper that raises a single
+        exception type (\file{ExternalAPIError}); each tool catches it and falls back to the offline data in
+        \file{fallback\_data.py}.
+        \file{LAB3\_OFFLINE=1} forces this path in tests.
+  \item \textbf{Small outputs.} Everything a tool returns enters the LLM's context, so lists are capped.
+\end{enumerate}
+
+\subsection{Calculator: safe evaluation}
+The expression is written by the LLM, and the LLM's input can come from a user or a web page, so
+\file{eval()} is never used. The text is parsed with \file{ast.parse} and a recursive evaluator accepts only
+numbers, \file{+ - * / \% **}, unary signs, parentheses and \file{round()}. Exponents above 100 are
+refused (\file{9 ** 9 ** 9} would freeze the server). Tests check that \file{\_\_import\_\_('os')...},
+\file{open(...)}, names, lambdas, strings, lists and division by zero all return an error.
+
+\subsection{Finance: itemised estimate}
+Instead of the handout's \file{100 * days}, \file{estimate\_budget} returns a breakdown (accommodation, food,
+local transport, activities) per person per day and for the trip, for a \emph{budget}, \emph{mid} or
+\emph{luxury} style. The breakdown is what lets the agent cut costs in Exercise~3. \file{style} is typed
+\file{str} and validated in code: with \file{Literal[...]} the MCP layer would reject a bad value with an
+exception and crash the run instead of returning a readable error.
+
+\subsection{Currency: live rate with fallback}
+Rates come from Frankfurter (ECB). The ECB does not publish MAD, AED or EGP, so those conversions always
+use the static table, computed as a cross rate through USD.
+
+\subsection{Weather: choosing the source}
+Figure~\ref{fig:weather} shows the logic. Dates within 16 days use the real forecast, later dates use the
+same dates one year earlier from the archive (labelled \emph{historical}), and any API failure falls back
+to monthly climate averages. A small rule set turns the data into advice (rain, heat, cold).
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{../diagrams/weather_sources.pdf}
+  \caption{Source selection in \file{get\_weather}.}
+  \label{fig:weather}
+\end{figure}
+
+\subsection{Destination search: parsing a real source}
+Wikivoyage pages list places as templates such as \file{\{\{see | name=Koutoubia Mosque | ...\}\}}. A regular
+expression extracts the \file{name} of every \emph{see} and \emph{do} listing, including names written as
+wiki links (\file{[[Paris/7th arrondissement|Eiffel Tower]]}). Large cities keep their listings on district
+pages, so when fewer than five attractions are found the curated list is merged in
+(\file{source = wikivoyage+fallback}).
+
+% ---------------------------------------------------------------- 5
+\section{Connecting LangChain to MCP and the coordinator agent}
+\label{sec:agent}
+
+\begin{lstlisting}[language=Python,caption={Tool discovery (\file{agent/mcp\_client.py}) and agent construction (\file{agent/travel\_agent.py}).}]
+client = MultiServerMCPClient({name: {"transport": "streamable_http", "url": mcp_url(name)}
+                               for name in MCP_SERVERS})
+for name in MCP_SERVERS:                       # one server down != whole agent down
+    try:    tools += await client.get_tools(server_name=name)
+    except Exception: unavailable.append(name)
+
+agent = create_agent(
+    model=get_llm(), tools=tools, system_prompt=build_system_prompt(unavailable),
+    middleware=[ModelRetryMiddleware(max_retries=3, retry_on=_should_retry, on_failure="error"),
+                ModelCallLimitMiddleware(run_limit=15, exit_behavior="end")])
+\end{lstlisting}
+
+The system prompt gives today's date and describes \emph{when} each tool is worth using rather than an
+order: weather when the plan depends on being outdoors, currency only when the user wants another currency
+than USD, the calculator for any arithmetic. Figure~\ref{fig:seq} shows a real run.
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[font=\footnotesize, >=Latex,
+  actor/.style={draw=ink, fill=soft, rounded corners=2pt, minimum width=2.4cm, minimum height=0.6cm, font=\footnotesize\bfseries},
+  lab/.style={above, font=\scriptsize, fill=white, inner sep=1pt}]
+  \def\U{0} \def\A{3.2} \def\L{9.0} \def\M{14.6}
+  \node[actor] at (\U,0) {User / GUI};
+  \node[actor] at (\A,0) {Agent loop};
+  \node[actor] at (\L,0) {LLM};
+  \node[actor] at (\M,0) {MCP servers};
+  \foreach \x in {\U,\A,\L,\M} \draw[black!30, dashed] (\x,-0.35) -- (\x,-9.4);
+  \draw[->] (\U,-0.9) -- node[lab]{``5 days in Barcelona''} (\A,-0.9);
+  \draw[->] (\A,-1.6) -- node[lab]{messages + 5 tool schemas} (\L,-1.6);
+  \draw[->, accent] (\L,-2.3) -- node[lab]{tool calls: search\_destination, get\_weather, estimate\_budget} (\A,-2.3);
+  \draw[->, good] (\A,-3.0) -- node[lab, pos=0.62]{3 MCP calls over HTTP} (\M,-3.0);
+  \draw[->, good, dashed] (\M,-3.7) -- node[lab, pos=0.38]{observations: JSON with ``source''} (\A,-3.7);
+  \draw[->] (\A,-4.4) -- node[lab]{messages + observations} (\L,-4.4);
+  \draw[->, accent] (\L,-5.1) -- node[lab]{optional: calculate / convert\_currency} (\A,-5.1);
+  \draw[->, good] (\A,-5.8) -- node[lab, pos=0.62]{more MCP calls} (\M,-5.8);
+  \draw[->, good, dashed] (\M,-6.5) -- node[lab, pos=0.38]{observations} (\A,-6.5);
+  \draw[->] (\A,-7.2) -- node[lab]{messages + observations} (\L,-7.2);
+  \draw[->, accent] (\L,-7.9) -- node[lab]{final answer, no tool call: the loop ends} (\A,-7.9);
+  \draw[->] (\A,-8.7) -- node[lab]{plan + live events} (\U,-8.7);
+\end{tikzpicture}}
+\caption{ReAct loop as observed for the Barcelona request: the model chooses the tools, the agent only executes them.}
+\label{fig:seq}
+\end{figure}
+
+\subsection{Observed autonomous decisions}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X X@{}}
+\toprule
+Request & Tools chosen by the model \\
+\midrule
+5-day trip to Barcelona (lab example) & search\_destination, get\_weather, estimate\_budget; rainy days (Dec 17--18 forecast) moved to museums \\
+Same, ``with the budget in euros'' & the three above + 5 $\times$ convert\_currency (one per budget line): currency only when asked \\
+Weekend in Marrakesh in mid-July, ``I love being outdoors'' & search\_destination with interests ``outdoors, gardens, parks...'', get\_weather; plan built around early mornings because of the heat \\
+4-day luxury trip to Dubai, max 1000 USD & estimate\_budget $\times 2$ (luxury, then cheaper), get\_weather, search\_destination, calculate $\times 3$; plan at 848 USD, titled ``Luxury-Feel'' \\
+\bottomrule
+\end{tabularx}
+\caption{Tool choices observed in real runs. None of these sequences is written in the code.}
+\end{table}
+
+\paragraph{Self-correction from a tool error.} For ``mid-July'' the model first asked for the weather on
+\file{2026-07-15}, a date already in the past (today is 2026-12-08), even though the prompt says trips are in
+the future. The tool now validates this and answers
+\file{\{"error": "start\_date 2026-07-15 is in the past ... did you mean 2027-07-15?"\}}; in the next step
+the model called \file{get\_weather(..., "2027-07-15")} by itself. The prompt \emph{suggests}, but only the
+tool can \emph{guarantee}.
+
+% ---------------------------------------------------------------- 6
+\section{GUI and Exercise 1: tool calls in the GUI}
+
+\file{travel\_agent.stream\_travel\_agent()} runs the agent with \file{astream(stream\_mode="updates")}
+and turns each graph update into a plain event: \file{tool\_call} (name, arguments), \file{tool\_result}
+(parsed JSON), \file{answer}, \file{plan}. The agent package never imports Streamlit; the GUI passes a
+callback that writes each event into an \file{st.status} box as it arrives (Figure~\ref{fig:gui}).
+The sidebar shows the model in use and whether each MCP server is reachable.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.49\textwidth]{../screenshots/01_gui_home.jpg}\hfill
+  \includegraphics[width=0.49\textwidth]{../screenshots/02_live_tool_calls.jpg}\\[6pt]
+  \includegraphics[width=0.49\textwidth]{../screenshots/03_round_review.jpg}\hfill
+  \includegraphics[width=0.49\textwidth]{../screenshots/04_final_plan.jpg}
+  \caption{Lab example in the GUI. Top: start page with server status; tool calls appearing live.
+           Bottom: the round's tool calls with their sources, budget check and critic verdict; the final plan (850 USD).}
+  \label{fig:gui}
+\end{figure}
+
+% ---------------------------------------------------------------- 7
+\section{Exercise 2: critic agent}
+
+The critic is a second LLM role with a narrow job and a fixed output schema:
+
+\begin{lstlisting}[language=Python,caption={The critic's contract (\file{agent/critic.py}).}]
+class CriticVerdict(BaseModel):
+    approved: bool          # True only if no blocking issue
+    issues: list[str]       # concrete, e.g. "Day 3 has no activities"
+    suggestions: list[str]  # how to fix them (fed back to the planner)
+
+reviewer = get_llm(temperature=0).with_structured_output(CriticVerdict, method="function_calling")
+\end{lstlisting}
+
+Its prompt is a checklist: number of days, places really in the destination, activities fitting the
+weather, a budget whose breakdown adds up and is in the requested currency, respect of the constraints,
+and honesty about approximate figures. Temperature 0 makes verdicts stable. Tested on a deliberately broken
+plan (3 days requested, 2 written; budget lines summing to 522 but total stated as 400), it returned:
+
+\begin{lstlisting}
+approved: false
+issues:  - Day 3 has no activities listed, so the itinerary does not cover all 3 requested days.
+         - The budget breakdown does not add up: $270 + $135 + $27 + $90 = $522, but the stated total is $400.
+\end{lstlisting}
+
+% ---------------------------------------------------------------- 8
+\section{Exercise 3: budget constraint and automatic re-planning}
+
+\file{planner.plan\_with\_budget()} wraps the coordinator in a bounded loop (Figure~\ref{fig:loop}).
+The limit is given to the agent as a hard constraint. After each plan, the total is read back into a small
+schema (\file{PlanFacts}) and checked \textbf{in plain Python}; the critic reviews the plan; if either check
+fails, the budget gap and the critic's issues and suggestions are sent back as feedback for the next round.
+The critic also receives the raw outputs of the budget and currency tools, and a second deterministic check
+(\file{\_check\_against\_tools}) refuses any total below the cheapest accommodation + food + transport returned by
+\file{estimate\_budget}: only paid activities may be dropped to save money.
+The loop stops at approval or after \file{max\_rounds} (3), returning the best attempt.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[height=0.62\textheight]{../diagrams/replan_loop.pdf}
+  \caption{The plan $\rightarrow$ check $\rightarrow$ critic $\rightarrow$ feedback loop.}
+  \label{fig:loop}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+Scenario & Result & What happened \\
+\midrule
+Barcelona, no limit & approved, 1 round & 850 USD, critic approved (Figure~\ref{fig:gui}). \\
+Paris, 5 days, 600 USD & approved, 2 rounds & Round 1 (520.5 USD) within budget but rejected by the critic: activity prices did not add up to the subtotal, and a transport pass was missing from the budget. Round 2 fixed both using the calculator: 534 USD, approved. \\
+Dubai luxury, 4 days, 1000 USD & approved, 1 round & The agent read the constraint and downgraded the style itself: 848 USD (Figure~\ref{fig:dubai}). \\
+Dubai, 4 days, 300 USD, LLM critic only & approved, 1--3 rounds & \textbf{Flaw:} the agent ``fitted'' the limit by writing costs below its own \file{estimate\_budget} result (cheapest style: 412.4 USD). Even when the critic was given the tool outputs as evidence, it approved 280 USD. \\
+Dubai, 4 days, 300 USD, with code check & best effort, 3 rounds & Round 1: 260 USD rejected by the deterministic check (below the 322.4 USD floor). Round 2: honest 412.4 USD, over the limit. Round 3: still over; the loop stops and reports that the trip does not fit. \\
+\bottomrule
+\end{tabularx}
+\caption{Re-planning scenarios (full logs in \file{docs/report/runs/}).}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.6\textwidth]{../screenshots/05_dubai_budget.jpg}
+  \caption{Dubai with a 1000 USD limit: budget check passed in round 1.}
+  \label{fig:dubai}
+\end{figure}
+
+% ---------------------------------------------------------------- 9
+\section{Problems met and how they were solved}
+
+\begin{table}[H]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}X X@{}}
+\toprule
+Problem & Fix \\
+\midrule
+The handout's code does not run: \file{mcp.server.fastapi.MCPServer} and \file{langchain\_community...MCPToolkit} do not exist, \file{create\_react\_agent(prompt=...)} and \file{invoke(\{"input"\})["output"]} are the old API. &
+\file{FastMCP}, \file{MultiServerMCPClient}, \file{langchain.agents.create\_agent}, \file{ainvoke(\{"messages": ...\})}. \\
+\file{mcp} 2.x renamed FastMCP and \file{langchain-mcp-adapters} pins \file{mcp<2} (import error at startup). & Pinned \file{mcp>=1.24,<2}. \\
+Groq retired \file{llama-3.3-70b-versatile} (404). & Listed the models available to the key via \file{/models} and tested each for tool calling. \\
+\file{qwen/qwen3.8-27b} has a 1,000 \emph{output} tokens/minute cap on the free tier: long plans were cut on Day 3, then requests were refused (429). & Switched to \file{openai/gpt-oss-120b}. \\
+With \file{response\_format=ToolStrategy(TravelPlan)} the model once called the schema tool under a wrong name (``Travel Plan'') and Groq rejected the request (400). &
+The agent writes Markdown; a separate forced structured-output call extracts the few numbers needed (\file{PlanFacts}). \\
+Groq validates tool arguments server-side and rejects the whole request on a malformed call. & \file{ModelRetryMiddleware} retries that error; \file{ModelCallLimitMiddleware} caps a run at 15 LLM calls. \\
+The model picked past dates for ``July''. & Validation in \file{get\_weather} with an actionable error (Section~\ref{sec:agent}). \\
+To meet a 300 USD limit the agent invented costs below its own tool estimate, and the LLM critic approved them, even with the tool outputs in front of it. & Deterministic floor check in \file{planner.py}; the best attempt now ranks honest rounds first (unit-tested). \\
+The critic, not knowing today's date, called a real forecast ``invented''. & Today's date added to the critic prompt. \\
+Wikivoyage names written as \file{[[Page|Name]]} were cut at the inner \file{|}. & Regex that treats a wiki link as one token. \\
+\bottomrule
+\end{tabularx}
+\caption{Issues met while building and testing, with their fixes.}
+\end{table}
+
+% ---------------------------------------------------------------- 10
+\section{Testing}
+
+\begin{itemize}
+  \item \textbf{Unit/acceptance checks} (\file{pytest}): 42 offline server checks with \file{LAB3\_OFFLINE=1} forcing every
+        fallback path (calculator safety, budget arithmetic and validation, cross rates, climate fallback, curated
+        lists, input errors) and 5 live checks against the real APIs (\file{pytest -m live}). All pass.
+  \item \textbf{Protocol smoke test} (\file{scripts/smoke\_mcp.py}): connects to each running server with the plain
+        MCP client, lists its tools and calls each once. All five return \file{ok}.
+  \item \textbf{Re-planning checks}: 10 unit tests of the budget check, the tool-consistency floor and the best-attempt choice
+        (no LLM needed).
+  \item \textbf{Resilience}: with \file{weather-mcp} stopped, the agent loaded the four other tools, warned about the missing
+        server, and the plan told the user that the forecast was unavailable.
+  \item \textbf{End-to-end}: the scenarios of Sections 5 and 8, through the CLI and the GUI.
+\end{itemize}
+
+% ---------------------------------------------------------------- 11
+\section{Discussion questions}
+
+\input{discussion.tex}
+
+% ---------------------------------------------------------------- 12
+\section{Conclusion}
+
+The system meets every requirement of the lab: five independent MCP servers, a LangChain agent that selects
+its tools autonomously, a Streamlit GUI that makes each decision visible, a critic, and budget-driven
+re-planning. The most useful lessons came from running it against real services: the model's
+decisions are shaped by tool descriptions, schemas and error messages as much as by the prompt; anything
+that must hold (dates in the future, totals under a budget, safe arithmetic) belongs in code, not in the
+prompt; and free-tier limits and provider-side validation must be handled as part of the design.
+
+\paragraph{How to run.}
+\begin{lstlisting}
+source venv/bin/activate        # pip install -r requirements.txt
+cp .env.example .env            # paste a Groq key
+python run_servers.py           # terminal 1: the five MCP servers
+streamlit run app.py            # terminal 2: http://localhost:8501
+pytest && pytest -m live        # checks
+\end{lstlisting}
+
+\end{document}

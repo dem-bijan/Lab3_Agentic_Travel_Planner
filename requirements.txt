@@ -1,0 +1,10 @@
+langchain>=1.5,<2
+langchain-openai>=1.8,<2
+langchain-mcp-adapters>=0.3.2,<0.4
+# mcp 2.x renamed FastMCP and breaks langchain-mcp-adapters (which pins mcp<2), so stay on 1.x
+mcp>=1.24,<2
+streamlit>=1.68,<2
+httpx>=0.27
+python-dotenv>=1.0
+pydantic>=2.7
+pytest>=8
